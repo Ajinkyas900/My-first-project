@@ -44,14 +44,42 @@ class Priority(str, Enum):
 
 class LifecycleModule(str, Enum):
     """RICS whole life carbon modules, kept separate rather than collapsed
-    into one number (see spec: never present a single attractive WLC figure)."""
+    into one number (see spec: never present a single attractive WLC figure).
 
-    A1_A3 = "A1-A3"  # product stage
+    Reported individually so that A / B / C / D can each carry their own
+    contingency and their own confidence, per spec section 21.
+    """
+
+    A1_A3 = "A1-A3"  # product stage (raw supply, transport, manufacturing)
     A4 = "A4"        # transport to site
-    A5 = "A5"        # construction/installation
-    B1_B5 = "B1-B5"  # use stage, incl. replacement
-    C1_C4 = "C1-C4"  # end of life
-    D = "D"          # benefits/loads beyond system boundary
+    A5 = "A5"        # construction/installation process (incl. site + waste)
+    B1 = "B1"        # use (in-use emissions, e.g. refrigerant leakage)
+    B2 = "B2"        # maintenance
+    B3 = "B3"        # repair
+    B4 = "B4"        # replacement
+    B5 = "B5"        # refurbishment
+    B6 = "B6"        # operational energy use
+    B7 = "B7"        # operational water use
+    C1 = "C1"        # deconstruction / demolition
+    C2 = "C2"        # transport to waste processing
+    C3 = "C3"        # waste processing for reuse/recovery/recycling
+    C4 = "C4"        # disposal
+    D = "D"          # benefits/loads beyond the system boundary
+
+    @property
+    def stage(self) -> str:
+        """A / B / C / D grouping used for reporting and contingency."""
+        return "D" if self is LifecycleModule.D else self.value[0]
+
+
+#: Reporting order for modules, so every report lists them consistently.
+MODULE_ORDER: list["LifecycleModule"] = [
+    LifecycleModule.A1_A3, LifecycleModule.A4, LifecycleModule.A5,
+    LifecycleModule.B1, LifecycleModule.B2, LifecycleModule.B3,
+    LifecycleModule.B4, LifecycleModule.B5, LifecycleModule.B6, LifecycleModule.B7,
+    LifecycleModule.C1, LifecycleModule.C2, LifecycleModule.C3, LifecycleModule.C4,
+    LifecycleModule.D,
+]
 
 
 class DefensibilityLevel(str, Enum):
@@ -140,10 +168,26 @@ class MaterialInput:
         self.fields[data_field.name] = data_field
 
 
+class EndOfLifeRoute(str, Enum):
+    """C3/C4 processing route. Drives which end-of-life factors apply and
+    whether module D credits are even claimable."""
+
+    LANDFILL = "landfill"
+    INCINERATION = "incineration"
+    INCINERATION_WITH_RECOVERY = "incineration_with_recovery"
+    RECYCLING = "recycling"
+    REUSE = "reuse"
+
+
 @dataclass
 class Project:
     """RICS requires these project-level declarations to be captured before
-    any WLCA output is produced (location, GIA, phase, RSP, scope)."""
+    any WLCA output is produced (location, GIA, phase, RSP, scope).
+
+    Operational fields (B6/B7) are optional at project level -- when absent
+    the request engine raises them as data requests rather than the engine
+    inventing an energy model.
+    """
 
     id: str
     name: str
@@ -153,14 +197,34 @@ class Project:
     reference_study_period_years: DataField
     scope: DataField  # declared modules in scope, e.g. "A1-A5, B, C, D"
     materials: list[MaterialInput] = field(default_factory=list)
+    # Operational + scenario inputs, all optional and all disclosed when absent
+    building_type: DataField = field(default_factory=lambda: DataField("building_type"))
+    annual_energy_kwh: DataField = field(default_factory=lambda: DataField("annual_energy_kwh"))
+    grid_factor_kg_per_kwh: DataField = field(default_factory=lambda: DataField("grid_factor_kg_per_kwh"))
+    grid_decarbonisation_pct_per_year: DataField = field(
+        default_factory=lambda: DataField("grid_decarbonisation_pct_per_year")
+    )
+    annual_water_m3: DataField = field(default_factory=lambda: DataField("annual_water_m3"))
+    currency: str = "INR"
 
     def project_level_fields(self) -> list[DataField]:
+        """Fields RICS requires to be declared before any WLCA is issued.
+        Operational fields are deliberately not in this list -- they are
+        material-level data requests, not blocking declarations."""
         return [
             self.location,
             self.gia_m2,
             self.phase,
             self.reference_study_period_years,
             self.scope,
+        ]
+
+    def operational_fields(self) -> list[DataField]:
+        return [
+            self.building_type,
+            self.annual_energy_kwh,
+            self.grid_factor_kg_per_kwh,
+            self.annual_water_m3,
         ]
 
 
@@ -237,6 +301,14 @@ class MaterialResult:
                 return s
         return DataState.VERIFIED
 
+    def stage_totals_kg(self) -> dict[str, float]:
+        """A / B / C / D totals. Module D is reported separately and never
+        netted off against A-C (spec section 21)."""
+        totals: dict[str, float] = {}
+        for r in self.module_results:
+            totals[r.module.stage] = totals.get(r.module.stage, 0.0) + r.co2e_kg
+        return totals
+
 
 @dataclass
 class Assessment:
@@ -253,8 +325,40 @@ class Assessment:
 
     @property
     def total_co2e_kg(self) -> float:
-        return sum(m.total_co2e_kg for m in self.material_results)
+        """Sum of modules A-C. Module D is excluded by design -- it is a
+        benefit/load *beyond* the system boundary and must never be netted
+        off against the reported whole life figure (spec section 21)."""
+        return sum(
+            r.co2e_kg
+            for m in self.material_results
+            for r in m.module_results
+            if r.module is not LifecycleModule.D
+        )
 
     @property
     def total_co2e_tonnes(self) -> float:
         return self.total_co2e_kg / 1000.0
+
+    @property
+    def module_d_co2e_kg(self) -> float:
+        """Reported alongside, never inside, the whole life total."""
+        return sum(
+            r.co2e_kg
+            for m in self.material_results
+            for r in m.module_results
+            if r.module is LifecycleModule.D
+        )
+
+    def stage_totals_kg(self) -> dict[str, float]:
+        totals: dict[str, float] = {}
+        for m in self.material_results:
+            for stage, value in m.stage_totals_kg().items():
+                totals[stage] = totals.get(stage, 0.0) + value
+        return totals
+
+    def module_totals_kg(self) -> dict[LifecycleModule, float]:
+        totals: dict[LifecycleModule, float] = {}
+        for m in self.material_results:
+            for r in m.module_results:
+                totals[r.module] = totals.get(r.module, 0.0) + r.co2e_kg
+        return totals

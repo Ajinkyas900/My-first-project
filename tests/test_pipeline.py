@@ -1,6 +1,6 @@
 import unittest
 
-from wlca_engine.models import DataField, DataState, MaterialInput, Project
+from wlca_engine.models import DataField, DataState, LifecycleModule, MaterialInput, Project
 from wlca_engine.pipeline import run
 from wlca_engine.seed_data import build_seed_repository
 from wlca_engine.versioning import AssessmentStore
@@ -35,10 +35,13 @@ class PipelineReproducibilityTests(unittest.TestCase):
         self.assertEqual(result_a.assessment.total_co2e_kg, result_b.assessment.total_co2e_kg)
 
     def test_matches_spec_worked_example_baseline(self):
+        """The spec's 1,250 tCO2e figure is the A1-A3 product-stage number,
+        not the whole life total, so it is asserted at module level."""
         repo = build_seed_repository()
         project = build_project()
         result = run(project, repo, AssessmentStore())
-        self.assertAlmostEqual(result.assessment.total_co2e_tonnes, 1250.0, delta=0.5)
+        a1a3 = result.assessment.module_totals_kg()[LifecycleModule.A1_A3]
+        self.assertAlmostEqual(a1a3 / 1000, 1250.0, delta=0.5)
 
     def test_matches_spec_worked_example_after_epd_supplied(self):
         repo = build_seed_repository()
@@ -48,9 +51,32 @@ class PipelineReproducibilityTests(unittest.TestCase):
         project.materials[0].set(DataField("grade", "C40/50", None, DataState.VERIFIED))
         project.materials[0].set(DataField("manufacturer_epd", "Supplier X", None, DataState.VERIFIED))
         result_v2 = run(project, repo, store, change_reason="EPD supplied")
-        self.assertAlmostEqual(result_v2.assessment.total_co2e_tonnes, 1010.0, delta=0.5)
+        a1a3 = result_v2.assessment.module_totals_kg()[LifecycleModule.A1_A3]
+        self.assertAlmostEqual(a1a3 / 1000, 1010.0, delta=0.5)
         self.assertEqual(result_v2.assessment.version, 2)
-        self.assertAlmostEqual(result_v2.change_summary.delta_tco2e, -240.0, delta=0.5)
+        # The whole life total drops by more than A1-A3 alone, because A5
+        # wastage and B4 replacement are both derived from A1-A3.
+        self.assertLess(result_v2.change_summary.delta_tco2e, -240.0)
+
+    def test_module_d_is_never_netted_into_the_total(self):
+        repo = build_seed_repository()
+        project = build_project()
+        result = run(project, repo, AssessmentStore())
+        d = result.assessment.module_d_co2e_kg
+        self.assertLess(d, 0)  # concrete recycles -> a credit exists
+        recomputed = sum(
+            r.co2e_kg for m in result.assessment.material_results
+            for r in m.module_results if r.module is not LifecycleModule.D
+        )
+        self.assertAlmostEqual(result.assessment.total_co2e_kg, recomputed)
+
+    def test_all_stages_present(self):
+        repo = build_seed_repository()
+        project = build_project()
+        result = run(project, repo, AssessmentStore())
+        stages = result.assessment.stage_totals_kg()
+        for stage in ("A", "B", "C", "D"):
+            self.assertIn(stage, stages, f"stage {stage} missing from results")
 
 
 class ProjectCompletenessTests(unittest.TestCase):

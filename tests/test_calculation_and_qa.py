@@ -1,9 +1,23 @@
 import unittest
 from datetime import date
 
-from wlca_engine.calculation import build_material_result, calculate_a1_a3, calculate_b_replacement
+from wlca_engine.calculation import (
+    MaterialContext,
+    build_material_result,
+    calculate_a1_a3,
+    calculate_b4_replacement,
+)
+from wlca_engine.models import EndOfLifeRoute
 from wlca_engine.epd_repository import EPDRepository, SelectionResult
-from wlca_engine.models import Assessment, DataField, DataState, EPDRecord, LifecycleModule, MaterialInput
+from wlca_engine.models import (
+    Assessment,
+    DataField,
+    DataState,
+    EPDRecord,
+    LifecycleModule,
+    MaterialInput,
+    ModuleResult,
+)
 from wlca_engine.qa import run_qa
 from datetime import datetime, timezone
 
@@ -49,18 +63,29 @@ class CalculationTests(unittest.TestCase):
         self.assertEqual(result.data_state, DataState.MISSING_CRITICAL)
         self.assertTrue(any("blocked" in n for n in result.notes))
 
-    def test_replacement_count_follows_rsp_over_service_life(self):
-        a1a3 = calculate_a1_a3(
-            MaterialInput(id="m1", name="MEP unit", category="mep",
-                          quantity=DataField("quantity", 10, "kg", DataState.VERIFIED)),
-            SelectionResult("m1", make_epd(dataset_id="mep1", product_family="mep", declared_unit="kgCO2e/kg",
-                                            factor_value=10.0), None, needs_human_approval=False),
-            DataState.VERIFIED,
+    def _context(self, service_life_years, rsp_years=60, a1a3_kg=100.0):
+        material = MaterialInput(id="m1", name="Item", category="mep",
+                                  quantity=DataField("quantity", 1, "kg", DataState.VERIFIED))
+        a1a3 = ModuleResult(LifecycleModule.A1_A3, a1a3_kg, DataState.VERIFIED, "D1", notes=["x"])
+        return MaterialContext(
+            material=material, mass_kg=1.0, mass_state=DataState.VERIFIED, mass_note=None,
+            a1a3=a1a3, service_life_years=service_life_years,
+            service_life_state=DataState.VERIFIED,
+            end_of_life_route=EndOfLifeRoute.LANDFILL, eol_route_state=DataState.PROXY,
+            rsp_years=rsp_years,
         )
+
+    def test_replacement_count_follows_rsp_over_service_life(self):
         # RSP 60 years, service life 25 years -> ceil(60/25) - 1 = 2 replacements
-        result = calculate_b_replacement(a1a3, reference_study_period_years=60, service_life_years=25,
-                                          service_life_state=DataState.VERIFIED)
-        self.assertAlmostEqual(result.co2e_kg, a1a3.co2e_kg * 2)
+        ctx = self._context(service_life_years=25)
+        self.assertEqual(ctx.replacements, 2)
+        result = calculate_b4_replacement(ctx)
+        self.assertAlmostEqual(result.co2e_kg, ctx.a1a3.co2e_kg * 2)
+
+    def test_service_life_beyond_rsp_needs_no_replacement(self):
+        ctx = self._context(service_life_years=120)
+        self.assertEqual(ctx.replacements, 0)
+        self.assertEqual(calculate_b4_replacement(ctx).co2e_kg, 0.0)
 
 
 class QATests(unittest.TestCase):

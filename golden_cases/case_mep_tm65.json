@@ -1,0 +1,27 @@
+{
+  "id": "golden-mep-tm65",
+  "name": "Golden case: MEP chillers via TM65-style calculation",
+  "currency": "INR",
+  "location": "India",
+  "gia_m2": 8000,
+  "phase": "RIBA Stage 4",
+  "reference_study_period_years": 60,
+  "scope": "A1-A5, B1-B7, C1-C4, D",
+  "materials": [
+    {
+      "id": "mat-chiller",
+      "name": "Chillers",
+      "category": "mep",
+      "quantity": 4,
+      "unit": "item",
+      "fields": {
+        "mep_subsystem": "chiller",
+        "equipment_mass_kg": 1800,
+        "material_composition": "mixed",
+        "refrigerant_type": "R32",
+        "refrigerant_charge_kg": 45,
+        "service_life_years": 20
+      }
+    }
+  ]
+}
