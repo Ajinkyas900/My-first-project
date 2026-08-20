@@ -1,0 +1,20 @@
+{
+  "id": "golden-concrete-generic",
+  "name": "Golden case: 5000 m3 concrete, generic regional factor",
+  "currency": "INR",
+  "location": "India",
+  "gia_m2": 10000,
+  "phase": "RIBA Stage 3",
+  "reference_study_period_years": 60,
+  "scope": "A1-A5, B1-B7, C1-C4, D",
+  "materials": [
+    {
+      "id": "mat-1",
+      "name": "In-situ concrete",
+      "category": "concrete",
+      "quantity": 5000,
+      "unit": "m3",
+      "fields": {}
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+[
+  {
+    "id": "concrete-generic-regional",
+    "description": "5,000 m3 concrete on the approved generic regional factor, no client evidence. Hand derivation: A1-A3 = 5,000 m3 x 250 kgCO2e/m3 = 1,250 t. Mass = 5,000 x 2,400 kg/m3 = 12,000 t. A4 = 12,000 t x 1.05 wastage x 50 km x 0.062 = 39.06 t. A5 = (1,250 x 0.05 wasted product) + (600 t wasted x 0.013 recycling) + (10,000 m2 x 12 kg site) = 70.3 + 120 = 190.3 t. B2 = 1,250 x 0.002/yr x 60 = 150 t. B3 = 1,250 x 0.03 = 37.5 t. B4 = 0 (120yr service life exceeds 60yr RSP). C1 = 12,000 t x 0.0034 = 40.8 t. C2 = 12,000 t x 30 km x 0.062 = 22.32 t. C3 = 12,000 t x 0.013 = 156 t. D = 12,000 t x -0.005 = -60 t, reported separately.",
+    "project_path": "case_concrete_generic.json",
+    "expected_modules_tco2e": {
+      "A1-A3": 1250.0,
+      "A4": 39.06,
+      "A5": 190.3,
+      "B2": 150.0,
+      "B3": 37.5,
+      "B4": 0.0,
+      "C1": 40.8,
+      "C2": 22.32,
+      "C3": 156.0,
+      "C4": 0.0,
+      "D": -60.0
+    },
+    "expected_total_tco2e": 1885.98,
+    "expected_qa_pass": true,
+    "expected_blocked_modules": ["B6"]
+  },
+  {
+    "id": "concrete-manufacturer-epd",
+    "description": "Same 5,000 m3 with grade and manufacturer supplied, so the Supplier X EPD (202 kgCO2e/m3) is selected instead of the generic 250. A1-A3 = 5,000 x 202 = 1,010 t. A5 falls to (1,010 x 0.05) + 7.8 + 120 = 178.3 t and B2/B3 fall proportionally, because all three derive from A1-A3. Mass-driven modules are unchanged since density is identical.",
+    "project_path": "case_concrete_epd.json",
+    "expected_modules_tco2e": {
+      "A1-A3": 1010.0,
+      "A4": 39.06,
+      "A5": 178.3,
+      "B2": 121.2,
+      "B3": 30.3,
+      "C1": 40.8,
+      "C2": 22.32,
+      "C3": 156.0,
+      "D": -60.0
+    },
+    "expected_total_tco2e": 1597.98,
+    "expected_qa_pass": true,
+    "expected_blocked_modules": ["B6"]
+  },
+  {
+    "id": "cost-only-line-must-block",
+    "description": "Spec Failure #1/#10: a BoQ line with cost but no quantity must be excluded and reported as not-calculated, never estimated from cost. A1-A3 must be zero AND flagged missing-critical, and QA must still pass because a disclosed omission is not a QA error.",
+    "project_path": "case_blocked_quantity.json",
+    "expected_modules_tco2e": {
+      "A1-A3": 0.0
+    },
+    "expected_qa_pass": true,
+    "expected_blocked_modules": ["A1-A3"]
+  },
+  {
+    "id": "mep-tm65-tier",
+    "description": "4 chillers at 1,800 kg each, mixed composition, no product EPD, so the TM65 tier applies: 4.2 kgCO2e/kg x 1.30 manufacturing uplift = 5.46. A1-A3 = 1,800 x 4 x 5.46 = 39.312 t. Service life 20yr over 60yr RSP gives 2 replacements, so B4 = 39.312 x 2 = 78.624 t. B1 refrigerant: R32 GWP 675, 45 kg charge, 2%/yr leakage over 60yr = 36.45 t, plus 15% end-of-life loss across 3 installations = 13.66875 t, total 50.11875 t.",
+    "project_path": "case_mep_tm65.json",
+    "expected_modules_tco2e": {
+      "A1-A3": 39.312,
+      "B1": 50.11875,
+      "B4": 78.624
+    },
+    "expected_qa_pass": true,
+    "expected_blocked_modules": ["B6"]
+  }
+]

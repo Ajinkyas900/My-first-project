@@ -1,0 +1,20 @@
+{
+  "id": "golden-blocked-quantity",
+  "name": "Golden case: cost-only line with no quantity must block",
+  "currency": "INR",
+  "location": "India",
+  "gia_m2": 5000,
+  "phase": "RIBA Stage 2",
+  "reference_study_period_years": 60,
+  "scope": "A1-A5, C1-C4",
+  "materials": [
+    {
+      "id": "mat-costonly",
+      "name": "Concrete works (cost only, no quantity supplied)",
+      "category": "concrete",
+      "quantity": null,
+      "unit": "m3",
+      "fields": {}
+    }
+  ]
+}
